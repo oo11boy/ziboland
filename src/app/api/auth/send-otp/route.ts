@@ -16,26 +16,12 @@ export async function POST(req: Request) {
     const rateLimit = await checkSmsRateLimit(phone);
     if (!rateLimit.allowed) {
       return NextResponse.json(
-        { 
+        {
           error: `لطفاً ${rateLimit.remainingSeconds} ثانیه صبر کنید`,
-          remainingSeconds: rateLimit.remainingSeconds 
+          remainingSeconds: rateLimit.remainingSeconds,
         },
         { status: 429 },
       );
-    }
-
-    if (phone === "09123456789") {
-      const fixedCode = "123456";
-
-      await pool.query(
-        `INSERT INTO verification_codes (user_id, email, code, expires_at, used)
-         VALUES (0, ?, ?, DATE_ADD(NOW(), INTERVAL 30 MINUTE), 0)`,
-        [phone, fixedCode],
-      );
-
-      console.log(`[ADMIN BYPASS] No SMS sent for ${phone} - fixed code: 123456`);
-
-      return NextResponse.json({ success: true });
     }
 
     const code = Math.floor(100000 + Math.random() * 900000).toString();

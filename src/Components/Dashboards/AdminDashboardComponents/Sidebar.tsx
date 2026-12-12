@@ -18,13 +18,16 @@ import {
   LucideSliders,
   Mail,
   Send,
-  Award, // اضافه شده
+  Award,
+  Users, // اضافه شد
 } from "lucide-react";
 import { useAuth } from "@/ContextApi/AuthContext";
 
+const SUPER_ADMIN_PHONE = "09015142553";
+
 const Sidebar = () => {
   const pathname = usePathname();
-  const { logout } = useAuth();
+  const { logout, user } = useAuth();
   const [isOpen, setIsOpen] = useState(true);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
@@ -41,6 +44,9 @@ const Sidebar = () => {
     }
   };
 
+  // بررسی ادمین اصلی بودن
+  const isSuperAdmin = user?.phone === SUPER_ADMIN_PHONE;
+
   const navItems = [
     { href: "/admindashboard", label: "داشبورد", icon: Home },
     { href: "/admindashboard/media", label: "رسانه‌ها", icon: Image },
@@ -48,17 +54,38 @@ const Sidebar = () => {
     { href: "/admindashboard/products", label: "محصولات", icon: ShoppingBag },
     { href: "/admindashboard/orders", label: "سفارشات", icon: Package },
     { href: "/admindashboard/categories", label: "دسته‌بندی‌ها", icon: Tag },
-    { href: "/admindashboard/sliders", label: "اسلایدر اصلی", icon: LucideSliders },
-       { href: "/admindashboard/stock-requests", label: "درخواست‌های موجودی", icon: Tag },
-    { href: "/admindashboard/banners", label: "بنرها", icon: Image },  // اضافه شده
+    {
+      href: "/admindashboard/sliders",
+      label: "اسلایدر اصلی",
+      icon: LucideSliders,
+    },
+    {
+      href: "/admindashboard/stock-requests",
+      label: "درخواست‌های موجودی",
+      icon: Tag,
+    },
+    { href: "/admindashboard/banners", label: "بنرها", icon: Image },
     { href: "/admindashboard/brands", label: "برندها", icon: Building },
     { href: "/admindashboard/comments", label: "نظرات", icon: MessageCircle },
-      { href: "/admindashboard/shipping-methods", label: "مدیریت ارسال", icon: Send },
- { href: "/admindashboard/benefits", label: "مدیریت مزایا", icon: Award }, // اضافه شده
-
-    { href: "/admindashboard/contacts", label: "پیام‌های تماس", icon: Mail }, // اضافه شده
+    {
+      href: "/admindashboard/shipping-methods",
+      label: "مدیریت ارسال",
+      icon: Send,
+    },
+    { href: "/admindashboard/benefits", label: "مدیریت مزایا", icon: Award },
+    { href: "/admindashboard/contacts", label: "پیام‌های تماس", icon: Mail },
     { href: "/admindashboard/tickets", label: "تیکت‌ها", icon: Ticket },
     { href: "/admindashboard/settings", label: "تنظیمات", icon: Settings },
+    // ✅ فقط برای ادمین اصلی
+    ...(isSuperAdmin
+      ? [
+          {
+            href: "/admindashboard/users",
+            label: "مدیریت کاربران",
+            icon: Users,
+          },
+        ]
+      : []),
   ];
 
   return (

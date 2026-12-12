@@ -22,7 +22,7 @@ export default function MyAccountContainer() {
 
   const router = useRouter();
   const searchParams = useSearchParams();
-  const redirectPath = searchParams.get("redirect") || "/userdashboard";
+  const redirectParam = searchParams.get("redirect"); // 👈 فقط پارامتر، نه پیش‌فرض
   const { login } = useAuth();
 
   useEffect(() => {
@@ -33,6 +33,26 @@ export default function MyAccountContainer() {
   }, [resendTimer]);
 
   const normalizePhone = (p: any) => p.replace(/\D/g, "");
+
+  // ✅ تابع کمکی برای تعیین مسیر مقصد بر اساس نقش
+  const getDestination = (role?: string) => {
+    // 1) اگر redirect در URL بود و کاربر عادی بود → همون مسیر
+    // 2) ادمین همیشه → admindashboard
+    // 3) در غیر این صورت → userdashboard
+    if (role === "admin") return "/admindashboard";
+    return redirectParam || "/userdashboard";
+  };
+
+  // ✅ خواندن نقش از توکن (بعد از set شدن کوکی توسط API)
+  const getRoleFromToken = (): string | undefined => {
+    const token = Cookies.get("authToken");
+    if (!token) return undefined;
+    try {
+      return JSON.parse(atob(token.split(".")[1])).role;
+    } catch {
+      return undefined;
+    }
+  };
 
   const redirectWithRefresh = (path: string) => {
     window.location.href = path;
@@ -76,7 +96,7 @@ export default function MyAccountContainer() {
 
       setSuccess("کد تأیید برای شما ارسال شد");
       setStep("code");
-      setResendTimer(60); // تغییر به 60 ثانیه
+      setResendTimer(60);
     } catch (err) {
       setError("خطا در ارتباط با سرور");
     } finally {
@@ -112,29 +132,21 @@ export default function MyAccountContainer() {
       if (data.isNew) {
         setStep("profile");
         setSuccess("لطفاً نام و نام خانوادگی خود را وارد کنید");
-      } else {
-        setSuccess("ورود با موفقیت انجام شد");
-        login?.();
-        
-        const token = Cookies.get("authToken");
-        if (token) {
-          setTimeout(() => {
-            redirectWithRefresh(redirectPath);
-          }, 500);
-        } else {
-          setTimeout(() => {
-            const tokenCheck = Cookies.get("authToken");
-            if (tokenCheck) {
-              redirectWithRefresh(redirectPath);
-            } else {
-              router.push(redirectPath);
-              setTimeout(() => {
-                window.location.reload();
-              }, 600);
-            }
-          }, 300);
-        }
+        return;
       }
+
+      // ✅ ورود موفق (کاربر قدیمی)
+      setSuccess("ورود با موفقیت انجام شد");
+      login?.();
+
+      // ✅ نقش رو از پاسخ API یا توکن بگیر
+      const role = data.role || getRoleFromToken();
+      const destination = getDestination(role);
+
+      // کمی تاخیر تا کوکی ست بشه
+      setTimeout(() => {
+        redirectWithRefresh(destination);
+      }, 500);
     } catch (err) {
       setError("خطا در ارتباط با سرور");
     } finally {
@@ -173,25 +185,14 @@ export default function MyAccountContainer() {
 
       setSuccess("ثبت‌نام با موفقیت تکمیل شد");
       login?.();
-      
-      const token = Cookies.get("authToken");
-      if (token) {
-        setTimeout(() => {
-          redirectWithRefresh(redirectPath);
-        }, 500);
-      } else {
-        setTimeout(() => {
-          const tokenCheck = Cookies.get("authToken");
-          if (tokenCheck) {
-            redirectWithRefresh(redirectPath);
-          } else {
-            router.push(redirectPath);
-            setTimeout(() => {
-              window.location.reload();
-            }, 600);
-          }
-        }, 300);
-      }
+
+      // ✅ نقش رو از پاسخ API یا توکن بگیر (کاربر جدید معمولاً customer است)
+      const role = data.role || getRoleFromToken();
+      const destination = getDestination(role);
+
+      setTimeout(() => {
+        redirectWithRefresh(destination);
+      }, 500);
     } catch (err) {
       setError("خطا در ارتباط با سرور");
     } finally {
@@ -222,7 +223,7 @@ export default function MyAccountContainer() {
 
       if (res.ok) {
         setSuccess("کد جدید ارسال شد");
-        setResendTimer(60); // تغییر به 60 ثانیه
+        setResendTimer(60);
       } else {
         setError(data.error || "خطا در ارسال مجدد");
       }
