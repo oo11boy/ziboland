@@ -45,7 +45,7 @@ interface Product {
 
 export async function GET() {
   try {
-    // ابتدا تمام محصولات و اطلاعات پایه رو می‌گیریم
+    // ابتدا تمام محصولات غیرحذف‌شده و اطلاعات پایه رو می‌گیریم
     const [productRows] = await pool.query<RowDataPacket[]>(
       `
       SELECT
@@ -74,11 +74,12 @@ export async function GET() {
       LEFT JOIN media m ON p.id = m.product_id
       LEFT JOIN brands b ON p.brand_id = b.id
       LEFT JOIN categories c ON p.mothercatId = c.id
+      WHERE p.is_deleted = 0
       ORDER BY p.id, m.id
       `,
     );
 
-    // سپس تمام واریانت‌ها رو می‌گیریم (حذف discount_wholesale_percent)
+    // سپس واریانت‌های محصولات غیرحذف‌شده رو می‌گیریم
     const [variantRows] = await pool.query<RowDataPacket[]>(
       `
       SELECT
@@ -97,6 +98,8 @@ export async function GET() {
         pv.images,
         pv.infotable
       FROM product_variants pv
+      INNER JOIN products p ON p.id = pv.product_id
+      WHERE p.is_deleted = 0
       ORDER BY pv.id
       `,
     );
@@ -195,7 +198,6 @@ export async function POST(request: Request) {
       title,
       brand_id,
       image,
-
       mothercatId,
       subcatId,
       itemId,
@@ -307,7 +309,6 @@ export async function POST(request: Request) {
           brand_id || null,
           title,
           image,
-
           mothercatId,
           subcatId,
           itemId,
@@ -330,7 +331,8 @@ export async function POST(request: Request) {
           );
         }
       }
-      // 3. درج واریانت‌ها (حذف discount_wholesale_percent از کوئری)
+
+      // 3. درج واریانت‌ها
       for (const variant of variants) {
         await connection.query(
           `

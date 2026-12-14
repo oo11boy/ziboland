@@ -1,4 +1,4 @@
-// api/products/[id].ts
+// api/products/[id]/route.ts
 import { NextRequest, NextResponse } from "next/server";
 import { pool } from "@/lib/db";
 import { RowDataPacket } from "mysql2/promise";
@@ -50,7 +50,6 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    // 1. اطلاعات پایه محصول + مدیا عمومی + برند
     const [productRows] = await pool.query<RowDataPacket[]>(
       `
       SELECT
@@ -76,7 +75,7 @@ export async function GET(request: NextRequest) {
       FROM products p
       LEFT JOIN media m ON p.id = m.product_id
       LEFT JOIN brands b ON p.brand_id = b.id
-      WHERE p.id = ?
+      WHERE p.id = ? AND p.is_deleted = 0
       ORDER BY m.id
       `,
       [productId],
@@ -86,7 +85,6 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: "Product not found" }, { status: 404 });
     }
 
-    // 2. تمام واریانت‌های این محصول
     const [variantRows] = await pool.query<RowDataPacket[]>(
       `
       SELECT
@@ -110,7 +108,6 @@ export async function GET(request: NextRequest) {
       [productId],
     );
 
-    // ساخت آبجکت محصول
     const row = productRows[0];
     const product: Product = {
       id: row.product_id,
@@ -136,7 +133,6 @@ export async function GET(request: NextRequest) {
         : undefined,
     };
 
-    // اضافه کردن مدیای عمومی
     productRows.forEach((r) => {
       if (
         r.media_type &&
@@ -152,7 +148,6 @@ export async function GET(request: NextRequest) {
       }
     });
 
-    // اضافه کردن واریانت‌ها
     variantRows.forEach((r) => {
       product.variants.push({
         id: r.variant_id,
@@ -205,10 +200,9 @@ export async function PUT(request: NextRequest) {
       features,
       content,
       media = [],
-      variants = [], // آرایه از واریانت‌های جدید
+      variants = [],
     } = data;
 
-    // اعتبارسنجی فیلدهای اصلی محصول
     if (!title || !image || !mothercatId || !subcatId || !itemId) {
       return NextResponse.json(
         { error: "Missing required product fields" },
@@ -216,7 +210,6 @@ export async function PUT(request: NextRequest) {
       );
     }
 
-    // اعتبارسنجی واریانت‌ها
     if (!Array.isArray(variants) || variants.length === 0) {
       return NextResponse.json(
         { error: "At least one variant is required" },
@@ -245,20 +238,18 @@ export async function PUT(request: NextRequest) {
     try {
       await connection.beginTransaction();
 
-      // 1. آپدیت محصول اصلی
       await connection.query(
         `
         UPDATE products SET
           brand_id = ?, title = ?, image = ?, mothercatId = ?,
           subcatId = ?, itemId = ?, rating = ?, inStock = ?, sales = ?,
           features = ?, content = ?
-        WHERE id = ?
+        WHERE id = ? AND is_deleted = 0
         `,
         [
           brand_id || null,
           title,
           image,
-
           mothercatId,
           subcatId,
           itemId,
@@ -271,7 +262,6 @@ export async function PUT(request: NextRequest) {
         ],
       );
 
-      // 2. جایگزینی مدیای عمومی
       await connection.query("DELETE FROM media WHERE product_id = ?", [
         productId,
       ]);
@@ -284,7 +274,6 @@ export async function PUT(request: NextRequest) {
         }
       }
 
-      // 3. جایگزینی کامل واریانت‌ها
       await connection.query(
         "DELETE FROM product_variants WHERE product_id = ?",
         [productId],
@@ -339,7 +328,7 @@ export async function PUT(request: NextRequest) {
   }
 }
 
-// ===================== DELETE PRODUCT =====================
+// ===================== DELETE PRODUCT (SOFT DELETE) =====================
 export async function DELETE(request: NextRequest) {
   const idStr = request.nextUrl.pathname.split("/").pop();
   const productId = parseInt(idStr || "");
@@ -347,7 +336,13 @@ export async function DELETE(request: NextRequest) {
     return NextResponse.json({ error: "Invalid product ID" }, { status: 400 });
   }
 
-  const { force = false } = await request.json().catch(() => ({}));
+  let force = false;
+  try {
+    const body = await request.json();
+    force = !!body.force;
+  } catch {
+    force = false;
+  }
 
   const connection = await pool.getConnection();
   try {
@@ -366,30 +361,30 @@ export async function DELETE(request: NextRequest) {
         {
           error:
             "این محصول سفارش دارد. برای حذف اجباری از force=true استفاده کنید.",
+          orderCount,
         },
         { status: 400 },
       );
     }
 
-    if (force && orderCount > 0) {
-      await connection.query("DELETE FROM order_items WHERE product_id = ?", [
-        productId,
-      ]);
-    }
-
-    // حذف محصول (واریانت‌ها به دلیل ON DELETE CASCADE خودکار حذف می‌شن)
+    // ✅ Soft delete: فقط is_deleted = 1 (رکورد و واریانت‌ها باقی می‌مونن)
     const [result] = await connection.query(
-      "DELETE FROM products WHERE id = ?",
+      "UPDATE products SET is_deleted = 1 WHERE id = ? AND is_deleted = 0",
       [productId],
     );
 
     if ((result as any).affectedRows === 0) {
       await connection.rollback();
-      return NextResponse.json({ error: "Product not found" }, { status: 404 });
+      return NextResponse.json(
+        { error: "Product not found or already deleted" },
+        { status: 404 },
+      );
     }
 
     await connection.commit();
-    return NextResponse.json({ message: "Product deleted successfully" });
+    return NextResponse.json({
+      message: "Product soft-deleted successfully",
+    });
   } catch (error) {
     await connection.rollback();
     console.error("Error deleting product:", error);

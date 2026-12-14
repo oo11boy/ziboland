@@ -5,14 +5,14 @@ import { RowDataPacket } from "mysql2";
 
 export async function getProductById(id: string): Promise<Product | null> {
   try {
-    // 1. دریافت اطلاعات اصلی محصول به همراه برند
+    // 1. دریافت اطلاعات اصلی محصول به همراه برند (فقط غیرحذف‌شده)
     const [productRows] = await pool.query<RowDataPacket[]>(
       `
       SELECT p.*, 
              b.id AS brand_id, b.title AS brand_title, b.img AS brand_img, b.link AS brand_link
       FROM products p
       LEFT JOIN brands b ON p.brand_id = b.id
-      WHERE p.id = ?
+      WHERE p.id = ? AND p.is_deleted = 0
       `,
       [id]
     );
