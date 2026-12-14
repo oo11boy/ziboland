@@ -75,11 +75,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       console.error("[sitemap] articles error:", err);
     }
 
-    // ============ محصولات ============
-    // ⚠️ جدول products ستون created_at/updated_at ندارد
+    // ============ محصولات (فقط غیرحذف‌شده‌ها + تاریخ واقعی) ============
     try {
       const [products] = await conn.query<RowDataPacket[]>(
-        "SELECT id, title FROM products ORDER BY id DESC",
+        "SELECT id, title, updated_at, created_at FROM products WHERE is_deleted = 0 ORDER BY updated_at DESC",
       );
       console.log(`[sitemap] products count: ${products.length}`);
 
@@ -87,7 +86,9 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         if (!product.id) return;
         urls.push({
           url: `${BASE_URL}/products/${product.id}`,
-          lastModified: new Date(), // چون ستون تاریخ نداریم
+          lastModified: new Date(
+            product.updated_at || product.created_at || Date.now(),
+          ),
           changeFrequency: "weekly",
           priority: 0.8,
         });
@@ -99,7 +100,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     // ============ دسته‌بندی‌ها ============
     try {
       const [categories] = await conn.query<RowDataPacket[]>(
-        "SELECT id FROM categories ORDER BY id ASC",
+        "SELECT id, updated_at, created_at FROM categories ORDER BY id ASC",
       );
       console.log(`[sitemap] categories count: ${categories.length}`);
 
@@ -107,7 +108,9 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         if (!cat.id) return;
         urls.push({
           url: `${BASE_URL}/category/${cat.id}`,
-          lastModified: new Date(),
+          lastModified: new Date(
+            cat.updated_at || cat.created_at || Date.now(),
+          ),
           changeFrequency: "weekly",
           priority: 0.7,
         });
