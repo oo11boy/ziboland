@@ -1,62 +1,126 @@
+// src/app/sitemap.ts
 import { MetadataRoute } from "next";
-import { API } from "@/lib/MainRoutes";
+import { pool } from "@/lib/db";
+import { RowDataPacket } from "mysql2/promise";
+
+const BASE_URL =
+  process.env.NEXT_PUBLIC_SITE_URL || "https://ziboland.com";
+
+function sanitizeSlug(slug: string | null | undefined): string | null {
+  if (!slug) return null;
+  let clean = String(slug).trim();
+
+  if (clean.startsWith("http://") || clean.startsWith("https://")) {
+    try {
+      const u = new URL(clean);
+      const parts = u.pathname.split("/").filter(Boolean);
+      clean = parts[parts.length - 1] || "";
+    } catch {
+      return null;
+    }
+  }
+
+  clean = clean.replace(/^\/+|\/+$/g, "");
+  if (!clean || /[?#\s]/.test(clean)) return null;
+  return clean;
+}
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://localhost:3000";
-
-  // 🟢 دریافت لیست مقالات از API
-  const articlesRes = await fetch(`/api/articles`, { cache: "no-store" });
-  const articles = articlesRes.ok ? await articlesRes.json() : [];
-
-  // 🟢 دریافت لیست محصولات از API
-  const productsRes = await fetch(`/api/products`, { cache: "no-store" });
-  const products = productsRes.ok ? await productsRes.json() : [];
-
-  // 🏠 صفحه اصلی
   const urls: MetadataRoute.Sitemap = [
     {
-      url: baseUrl,
+      url: BASE_URL,
       lastModified: new Date(),
       changeFrequency: "weekly",
       priority: 1,
     },
     {
-      url: `${baseUrl}/articles`,
+      url: `${BASE_URL}/articles`,
       lastModified: new Date(),
       changeFrequency: "weekly",
       priority: 0.8,
     },
     {
-      url: `${baseUrl}/products`,
+      url: `${BASE_URL}/products`,
       lastModified: new Date(),
       changeFrequency: "weekly",
       priority: 0.8,
     },
   ];
 
-  // 📰 اضافه کردن مقالات
-  articles.forEach((article: any) => {
-    urls.push({
-      url: `${baseUrl}/articles/${article.slug}`,
-      lastModified: new Date(
-        article.updated_at || article.created_at || Date.now(),
-      ),
-      changeFrequency: "monthly",
-      priority: 0.7,
-    });
-  });
+  let conn;
+  try {
+    conn = await pool.getConnection();
 
-  // 🛍️ اضافه کردن محصولات
-  products.forEach((product: any) => {
-    urls.push({
-      url: `${baseUrl}/products/${product.id}`,
-      lastModified: new Date(
-        product.updated_at || product.created_at || Date.now(),
-      ),
-      changeFrequency: "monthly",
-      priority: 0.7,
-    });
-  });
+    // ============ مقالات ============
+    try {
+      const [articles] = await conn.query<RowDataPacket[]>(
+        "SELECT slug, updated_at, created_at FROM articles ORDER BY created_at DESC",
+      );
+      console.log(`[sitemap] articles count: ${articles.length}`);
 
+      articles.forEach((article: any) => {
+        const cleanSlug = sanitizeSlug(article.slug);
+        if (!cleanSlug) return;
+
+        urls.push({
+          url: `${BASE_URL}/articles/${cleanSlug}`,
+          lastModified: new Date(
+            article.updated_at || article.created_at || Date.now(),
+          ),
+          changeFrequency: "monthly",
+          priority: 0.7,
+        });
+      });
+    } catch (err) {
+      console.error("[sitemap] articles error:", err);
+    }
+
+    // ============ محصولات ============
+    // ⚠️ جدول products ستون created_at/updated_at ندارد
+    try {
+      const [products] = await conn.query<RowDataPacket[]>(
+        "SELECT id, title FROM products ORDER BY id DESC",
+      );
+      console.log(`[sitemap] products count: ${products.length}`);
+
+      products.forEach((product: any) => {
+        if (!product.id) return;
+        urls.push({
+          url: `${BASE_URL}/products/${product.id}`,
+          lastModified: new Date(), // چون ستون تاریخ نداریم
+          changeFrequency: "weekly",
+          priority: 0.8,
+        });
+      });
+    } catch (err) {
+      console.error("[sitemap] products error:", err);
+    }
+
+    // ============ دسته‌بندی‌ها ============
+    try {
+      const [categories] = await conn.query<RowDataPacket[]>(
+        "SELECT id FROM categories ORDER BY id ASC",
+      );
+      console.log(`[sitemap] categories count: ${categories.length}`);
+
+      categories.forEach((cat: any) => {
+        if (!cat.id) return;
+        urls.push({
+          url: `${BASE_URL}/category/${cat.id}`,
+          lastModified: new Date(),
+          changeFrequency: "weekly",
+          priority: 0.7,
+        });
+      });
+    } catch (err) {
+      console.error("[sitemap] categories error:", err);
+    }
+  } catch (err) {
+    console.error("[sitemap] DB connection error:", err);
+  } finally {
+    if (conn) conn.release();
+  }
+
+  console.log(`[sitemap] total urls: ${urls.length}`);
   return urls;
 }

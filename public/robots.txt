@@ -9,7 +9,8 @@ Disallow: /paymentdone/
 Disallow: /paymentfailed/
 Disallow: /cartlist/
 Disallow: /checkout/
-
+Disallow: /myaccount/
+Disallow: /orders/
 
 # ✅ مسیرهایی که مجاز به ایندکس شدن هستند
 Allow: /
@@ -19,5 +20,8 @@ Allow: /products/*
 Allow: /articles
 Allow: /articles/
 Allow: /articles/*
+Allow: /category/
+Allow: /brand/
 
-
+# 📍 آدرس سایت‌مپ
+Sitemap: https://ziboland.co/sitemap.xml
