@@ -19,7 +19,8 @@ import {
   Mail,
   Send,
   Award,
-  Users, // اضافه شد
+  Users,
+  PackageX, // اضافه شد
 } from "lucide-react";
 import { useAuth } from "@/ContextApi/AuthContext";
 
@@ -52,6 +53,7 @@ const Sidebar = () => {
     { href: "/admindashboard/media", label: "رسانه‌ها", icon: Image },
     { href: "/admindashboard/articles", label: "نوشته‌ها", icon: ShoppingBag },
     { href: "/admindashboard/products", label: "محصولات", icon: ShoppingBag },
+      { href: "/admindashboard/products/inactive", label: "محصولات غیرفعال", icon: PackageX }, 
     { href: "/admindashboard/orders", label: "سفارشات", icon: Package },
     { href: "/admindashboard/categories", label: "دسته‌بندی‌ها", icon: Tag },
     {
